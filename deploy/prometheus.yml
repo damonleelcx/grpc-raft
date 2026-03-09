@@ -1,0 +1,9 @@
+# 抓取宿主机上 Raft KV 的 metrics（默认 :9090）
+# 若 KV 在容器内，将 host.docker.internal 改为容器名或 K8s 服务名
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: raft-kv
+    static_configs:
+      - targets: ["host.docker.internal:9090"]

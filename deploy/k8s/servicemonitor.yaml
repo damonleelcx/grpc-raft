@@ -1,0 +1,19 @@
+# 若集群已安装 Prometheus Operator，应用本文件后可自动抓取 raft-kv 的 /metrics
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: raft-kv
+  namespace: raft-kv
+  labels:
+    app: raft-kv
+spec:
+  selector:
+    matchLabels:
+      app: raft-kv
+  namespaceSelector:
+    matchNames:
+      - raft-kv
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s

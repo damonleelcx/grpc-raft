@@ -1,0 +1,40 @@
+# 本地可观测性栈：Prometheus + Grafana + OpenTelemetry Collector
+# 用法: docker compose -f docker-compose.monitoring.yaml up -d
+# - Raft KV 启动时加 -metrics=0.0.0.0:9090 -otlp-endpoint=localhost:4317
+# - Prometheus: http://localhost:9090
+# - Grafana: http://localhost:3000 (admin/admin)，导入 deploy/grafana/dashboard-raft-kv.json
+# - OTLP Collector: 0.0.0.0:4317
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.52.0
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --web.enable-lifecycle
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana_data:/var/lib/grafana
+
+  otelcol:
+    image: otel/opentelemetry-collector-contrib:0.109.0
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+    volumes:
+      - ./deploy/otelcol-config.yaml:/etc/otelcol/config.yaml:ro
+    command: ["--config=/etc/otelcol/config.yaml"]
+
+volumes:
+  grafana_data: {}

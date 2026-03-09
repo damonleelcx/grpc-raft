@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: raft-kv-config
+  namespace: raft-kv
+  labels:
+    app: raft-kv
+data:
+  # 单节点时可不设 PEERS；多副本用 statefulset 并注入 PEERS
+  # PEERS: "raft-kv-0=raft-kv-0.raft-kv:7000,raft-kv-1=raft-kv-1.raft-kv:7000,raft-kv-2=raft-kv-2.raft-kv:7000"

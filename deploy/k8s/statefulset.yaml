@@ -1,0 +1,115 @@
+# 三节点 Raft 集群（StatefulSet），每 Pod 固定网络标识：raft-kv-0, raft-kv-1, raft-kv-2
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: raft-kv
+  namespace: raft-kv
+  labels:
+    app: raft-kv
+spec:
+  serviceName: raft-kv
+  replicas: 3
+  selector:
+    matchLabels:
+      app: raft-kv
+  template:
+    metadata:
+      labels:
+        app: raft-kv
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: server
+          image: raft-kv:latest
+          imagePullPolicy: IfNotPresent
+          args:
+            - -grpc=0.0.0.0:9000
+            - -raft=0.0.0.0:7000
+            - -metrics=0.0.0.0:9090
+            - -id=$(POD_NAME)
+            - -data=/data
+            - -peers=raft-kv-0=raft-kv-0.raft-kv:7000,raft-kv-1=raft-kv-1.raft-kv:7000,raft-kv-2=raft-kv-2.raft-kv:7000
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          ports:
+            - name: grpc
+              containerPort: 9000
+            - name: raft
+              containerPort: 7000
+            - name: metrics
+              containerPort: 9090
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "50m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          livenessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          readinessProbe:
+            tcpSocket:
+              port: grpc
+            initialDelaySeconds: 5
+            periodSeconds: 5
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
+---
+# Headless：raft-kv-0.raft-kv, raft-kv-1.raft-kv, raft-kv-2.raft-kv
+apiVersion: v1
+kind: Service
+metadata:
+  name: raft-kv
+  namespace: raft-kv
+  labels:
+    app: raft-kv
+spec:
+  type: ClusterIP
+  clusterIP: None
+  ports:
+    - name: grpc
+      port: 9000
+      targetPort: grpc
+    - name: raft
+      port: 7000
+      targetPort: raft
+    - name: metrics
+      port: 9090
+      targetPort: metrics
+  selector:
+    app: raft-kv
+---
+# 客户端访问用：raft-kv-client.raft-kv:9000 负载均衡到任一 Pod
+apiVersion: v1
+kind: Service
+metadata:
+  name: raft-kv-client
+  namespace: raft-kv
+  labels:
+    app: raft-kv
+spec:
+  type: ClusterIP
+  ports:
+    - name: grpc
+      port: 9000
+      targetPort: grpc
+  selector:
+    app: raft-kv
