@@ -37,21 +37,65 @@ Raft 集群
 # 生成 proto（需 buf 或 Docker）
 buf generate
 # 或: docker run --rm -v "${PWD}:/workspace" -w /workspace bufbuild/buf generate
+# docker run --rm -v "%CD%:/workspace" -w /workspace bufbuild/buf generate
 
 # 编译
 go build -o bin/server ./cmd/server
 
-# 单节点
-./bin/server -id node1 -raft 127.0.0.1:7000 -grpc 0.0.0.0:9000 -data ./data/node1
+# 重要：若曾以无 -peers 或不同 -peers 启动过，必须先清空数据目录，否则 bootstrap 不生效
+# rm -rf ./data/node1 ./data/node2 ./data/node3
+```
+**清空数据（若出现 `servers=[]` 或 “no known peers”，请先执行）：**
+```bash
+rm -rf ./data/node1 ./data/node2 ./data/node3
+```
 
-# 三节点集群（另开终端）
-./bin/server -id node2 -raft 127.0.0.1:7001 -grpc 0.0.0.0:9001 -data ./data/node2 \
+```bash
+# 单节点（必须带 -peers 包含自己，才能 bootstrap 并成为 leader）
+./bin/server -id node1 -raft 127.0.0.1:7000 -grpc 0.0.0.0:9000 -data ./data/node1 \
+  -peers "node1=127.0.0.1:7000"
+
+# 三节点集群（三个终端，每个节点用相同 -peers；node2/node3 用不同 -metrics 避免端口冲突）
+# 终端1 - node1
+./bin/server -id node1 -raft 127.0.0.1:7000 -grpc 0.0.0.0:9000 -data ./data/node1 \
   -peers "node1=127.0.0.1:7000,node2=127.0.0.1:7001,node3=127.0.0.1:7002"
-./bin/server -id node3 -raft 127.0.0.1:7002 -grpc 0.0.0.0:9002 -data ./data/node3 \
+# 终端2 - node2
+./bin/server -id node2 -raft 127.0.0.1:7001 -grpc 0.0.0.0:9001 -metrics 0.0.0.0:9091 -data ./data/node2 \
+  -peers "node1=127.0.0.1:7000,node2=127.0.0.1:7001,node3=127.0.0.1:7002"
+# 终端3 - node3
+./bin/server -id node3 -raft 127.0.0.1:7002 -grpc 0.0.0.0:9002 -metrics 0.0.0.0:9092 -data ./data/node3 \
   -peers "node1=127.0.0.1:7000,node2=127.0.0.1:7001,node3=127.0.0.1:7002"
 
 # 测试（另开终端）
 ./bin/client -addr 127.0.0.1:9000
+```
+
+**Windows CMD：**
+
+```cmd
+rem 编译
+go build -o bin\server.exe .\cmd\server
+go build -o bin\client.exe .\cmd\client
+
+rem 重要：若曾以无 -peers 或不同 -peers 启动过，必须先清空数据目录，否则 bootstrap 不生效
+rem 清空数据（若出现 servers=[] 或 "no known peers"，请先执行下一行）：
+rem rmdir /s /q .\data\node1 2>nul & rmdir /s /q .\data\node2 2>nul & rmdir /s /q .\data\node3 2>nul
+
+rem 单节点（必须带 -peers 包含自己，才能 bootstrap 并成为 leader）
+bin\server.exe -id node1 -raft 127.0.0.1:7000 -grpc 0.0.0.0:9000 -data .\data\node1 -peers "node1=127.0.0.1:7000"
+
+rem 三节点集群：建议用环境变量 PEERS 避免 CMD 对逗号/引号的解析问题
+rem 在每个终端先执行（再运行本终端的 server）：
+rem   set PEERS=node1=127.0.0.1:7000,node2=127.0.0.1:7001,node3=127.0.0.1:7002
+rem 终端1 - node1
+bin\server.exe -id node1 -raft 127.0.0.1:7000 -grpc 0.0.0.0:9000 -data .\data\node1
+rem 终端2 - node2
+bin\server.exe -id node2 -raft 127.0.0.1:7001 -grpc 0.0.0.0:9001 -metrics 0.0.0.0:9091 -data .\data\node2
+rem 终端3 - node3
+bin\server.exe -id node3 -raft 127.0.0.1:7002 -grpc 0.0.0.0:9002 -metrics 0.0.0.0:9092 -data .\data\node3
+
+rem 测试（另开终端）
+bin\client.exe -addr 127.0.0.1:9000
 ```
 
 ### Docker
@@ -94,15 +138,15 @@ Proto 定义见 `api/proto/kv.proto`，生成代码在 `api/gen/`。
 
 ## 配置说明
 
-| 参数     | 默认           | 说明                                   |
-| -------- | -------------- | -------------------------------------- |
-| `-grpc`  | 0.0.0.0:9000   | gRPC 监听地址                          |
-| `-raft`  | 127.0.0.1:7000 | Raft 通信地址（供其他节点连接）        |
-| `-metrics` | 0.0.0.0:9090 | Prometheus metrics HTTP 地址           |
-| `-otlp-endpoint` | 空 | OTLP trace 端点（如 localhost:4317）；也可用环境变量 `OTEL_EXPORTER_OTLP_ENDPOINT` |
-| `-id`    | node1          | 本节点 ID                              |
-| `-data`  | ./data         | 数据目录（raft.db、snapshots、badger） |
-| `-peers` | 空             | 初始集群：id1=addr1,id2=addr2          |
+| 参数             | 默认           | 说明                                                                               |
+| ---------------- | -------------- | ---------------------------------------------------------------------------------- |
+| `-grpc`          | 0.0.0.0:9000   | gRPC 监听地址                                                                      |
+| `-raft`          | 127.0.0.1:7000 | Raft 通信地址（供其他节点连接）                                                    |
+| `-metrics`       | 0.0.0.0:9090   | Prometheus metrics HTTP 地址                                                       |
+| `-otlp-endpoint` | 空             | OTLP trace 端点（如 localhost:4317）；也可用环境变量 `OTEL_EXPORTER_OTLP_ENDPOINT` |
+| `-id`            | node1          | 本节点 ID                                                                          |
+| `-data`          | ./data         | 数据目录（raft.db、snapshots、badger）                                             |
+| `-peers`         | 空             | 初始集群：id1=addr1,id2=addr2；也可用环境变量 `PEERS`（Windows CMD 下更可靠） |
 
 ## 概念简述
 

@@ -22,7 +22,7 @@ func main() {
 	flag.Parse()
 	conn, err := grpc.Dial(*addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		log.Fatalf("dial: %v", err)
+		log.Fatalf("dial %s: %v (若为 Access is denied，请检查：1) server 是否已启动 2) Windows 防火墙是否放行本程序 3) 以管理员运行 CMD 再试)", *addr, err)
 	}
 	defer conn.Close()
 	client := kvv1.NewKVClient(conn)

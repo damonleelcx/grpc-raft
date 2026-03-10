@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/hashicorp/raft"
@@ -82,8 +83,13 @@ func New(cfg Config, grpcServer *grpc.Server, dialOpts []grpc.DialOption) (*Node
 	if len(cfg.Peers) > 0 {
 		var cfguration raft.Configuration
 		for _, p := range cfg.Peers {
-			var id, addr string
-			if _, err := fmt.Sscanf(p, "%[^=]=%s", &id, &addr); err != nil {
+			p = strings.TrimSpace(p)
+			idx := strings.Index(p, "=")
+			if idx <= 0 || idx == len(p)-1 {
+				continue
+			}
+			id, addr := p[:idx], strings.TrimSpace(p[idx+1:])
+			if id == "" || addr == "" {
 				continue
 			}
 			cfguration.Servers = append(cfguration.Servers, raft.Server{

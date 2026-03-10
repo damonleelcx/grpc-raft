@@ -46,7 +46,11 @@ func main() {
 
 	lis, err := net.Listen("tcp", *grpcAddr)
 	if err != nil {
-		log.Fatalf("listen: %v", err)
+		log.Fatalf("listen grpc: %v", err)
+	}
+	lisRaft, err := net.Listen("tcp", *raftAddr)
+	if err != nil {
+		log.Fatalf("listen raft: %v", err)
 	}
 
 	grpcServer := grpc.NewServer(
@@ -62,8 +66,16 @@ func main() {
 		RaftAddr: *raftAddr,
 		DataDir:  *dataDir,
 	}
-	if *peers != "" {
-		cfg.Peers = strings.Split(*peers, ",")
+	peersStr := strings.Trim(*peers, `"`)
+	if peersStr == "" {
+		peersStr = strings.Trim(os.Getenv("PEERS"), `"`)
+	}
+	if peersStr != "" {
+		for _, s := range strings.Split(peersStr, ",") {
+			if t := strings.TrimSpace(s); t != "" {
+				cfg.Peers = append(cfg.Peers, t)
+			}
+		}
 	}
 
 	node, err := raftnode.New(cfg, grpcServer, dialOpts)
@@ -85,6 +97,7 @@ func main() {
 	}()
 
 	go grpcServer.Serve(lis)
+	go grpcServer.Serve(lisRaft)
 
 	// 定期更新 Raft leader 指标
 	go func() {
